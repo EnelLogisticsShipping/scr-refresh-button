@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: transparent;
+    padding: 12px;
+  }
+  .container {
+    background: #ffffff;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    padding: 16px;
+    max-width: 300px;
+  }
+  .label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #6b7a99;
+    margin-bottom: 10px;
+  }
+  #refreshBtn {
+    width: 100%;
+    padding: 12px 16px;
+    background: #009EDA;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  #refreshBtn:disabled {
+    cursor: not-allowed;
+  }
+  #refreshStatus {
+    margin-top: 10px;
+    font-size: 12px;
+    color: #6b7a99;
+    text-align: center;
+    min-height: 18px;
+  }
+  .hint {
+    margin-top: 10px;
+    font-size: 11px;
+    color: #94a3b8;
+    text-align: center;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <p class="label">⚡ Power BI Dashboard</p>
+  <button id="refreshBtn" onclick="triggerRefresh()">⚡ Refresh Power BI</button>
+  <p id="refreshStatus"></p>
+  <p class="hint">Click after updating<br>CountryRisk or CrossRisk lists</p>
+</div>
+
+<script>
+async function triggerRefresh() {
+  var btn = document.getElementById("refreshBtn");
+  var status = document.getElementById("refreshStatus");
+
+  btn.disabled = true;
+  btn.style.background = "#6b7a99";
+  btn.textContent = "⏳ Avvio in corso...";
+  status.textContent = "";
+  status.style.color = "#6b7a99";
+
+  try {
+    var siteUrl = "https://enelcom.sharepoint.com/sites/ShippingRoom";
+    var listName = "TriggerRefresh";
+
+    var getResponse = await fetch(
+      siteUrl + "/_api/web/lists/getbytitle('" + listName + "')/items?$filter=Title eq 'REFRESH'&$select=ID,TriggerValue",
+      {
+        headers: { "Accept": "application/json;odata=verbose" },
+        credentials: "include"
+      }
+    );
+
+    var getData = await getResponse.json();
+    var item = getData.d.results[0];
+    var itemId = item.ID;
+    var newValue = (item.TriggerValue || 0) + 1;
+
+    var digestResponse = await fetch(
+      siteUrl + "/_api/contextinfo",
+      {
+        method: "POST",
+        headers: {
+          "Accept": "application/json;odata=verbose",
+          "Content-Type": "application/json;odata=verbose"
+        },
+        credentials: "include"
+      }
+    );
+    var digestData = await digestResponse.json();
+    var digest = digestData.d.GetContextWebInformation.FormDigestValue;
+
+    await fetch(
+      siteUrl + "/_api/web/lists/getbytitle('" + listName + "')/items(" + itemId + ")",
+      {
+        method: "POST",
+        headers: {
+          "Accept": "application/json;odata=verbose",
+          "Content-Type": "application/json;odata=verbose",
+          "X-RequestDigest": digest,
+          "X-HTTP-Method": "MERGE",
+          "If-Match": "*"
+        },
+        body: JSON.stringify({
+          "__metadata": { "type": "SP.Data.TriggerRefreshListItem" },
+          "TriggerValue": newValue
+        }),
+        credentials: "include"
+      }
+    );
+
+    btn.style.background = "#2ECC71";
+    btn.textContent = "✅ Richiesta inviata";
+    status.textContent = "Il dashboard si aggiornerà tra pochi secondi";
+    status.style.color = "#2ECC71";
+
+    setTimeout(function() {
+      btn.disabled = false;
+      btn.style.background = "#009EDA";
+      btn.textContent = "⚡ Refresh Power BI";
+      status.textContent = "";
+      status.style.color = "#6b7a99";
+    }, 5000);
+
+  } catch(e) {
+    btn.style.background = "#E74C3C";
+    btn.textContent = "❌ Errore — riprova";
+    status.textContent = "Impossibile avviare il refresh";
+    status.style.color = "#E74C3C";
+
+    setTimeout(function() {
+      btn.disabled = false;
+      btn.style.background = "#009EDA";
+      btn.textContent = "⚡ Refresh Power BI";
+      status.textContent = "";
+      status.style.color = "#6b7a99";
+    }, 5000);
+  }
+}
+</script>
+</body>
+</html>
